@@ -1,0 +1,101 @@
+#pragma config FOSC = HS
+#pragma config WDTE = OFF
+#pragma config PWRTE = ON
+#pragma config BOREN = ON
+#pragma config LVP = OFF
+#pragma config CPD = OFF
+#pragma config WRT = OFF
+#pragma config CP = OFF
+
+#include <xc.h>
+#define _XTAL_FREQ 20000000UL
+
+/* LCD pins (8-bit mode) */
+#define RS   RC1
+#define RW   RC0
+#define EN   RC2
+#define LCD_DATA  PORTD
+
+#define SHIFT_LEFT   0x18      // whole display moves left
+#define SHIFT_RIGHT  0x1C      // whole display moves right
+
+void lcd_pulse(void){
+    EN = 1;
+    __delay_us(5);
+    EN = 0;
+    __delay_us(100);
+}
+
+void lcd_cmd(unsigned char c){
+    RS = 0;  RW = 0;
+    LCD_DATA = c;
+    lcd_pulse();
+    __delay_ms(2);
+}
+
+void lcd_data(unsigned char d){
+    RS = 1;  RW = 0;
+    LCD_DATA = d;
+    lcd_pulse();
+    __delay_us(50);
+}
+
+void lcd_init(void){
+    TRISC &= 0b11111000;
+    TRISD = 0x00;
+    RS = 0;  RW = 0;  EN = 0;
+
+    __delay_ms(20);
+    lcd_cmd(0x38);  __delay_ms(5);
+    lcd_cmd(0x38);  __delay_us(150);
+    lcd_cmd(0x38);
+    lcd_cmd(0x38);
+    lcd_cmd(0x0C);
+    lcd_cmd(0x01);
+    lcd_cmd(0x06);
+}
+
+void lcd_goto(unsigned char row, unsigned char col){
+    if(row == 0) lcd_cmd(0x80 + col);
+    else         lcd_cmd(0xC0 + col);
+}
+
+void lcd_string(const char *s){
+    while(*s){ lcd_data(*s); s++; }
+}
+
+void main(void)
+{
+    unsigned char i;
+
+    TRISA = 0x00;
+    PORTA = 0x00;
+
+    lcd_init();
+
+    lcd_goto(0, 0);
+    lcd_string("Hello PIC16F877A");
+    lcd_goto(1, 0);
+    lcd_string("LCD Scroll Demo");
+
+    __delay_ms(1000);
+
+    while(1)
+    {
+        // scroll LEFT: text moves out of the screen on the left
+        for(i = 0; i < 16; i++){
+            lcd_cmd(SHIFT_LEFT);
+            __delay_ms(300);
+        }
+
+        __delay_ms(500);
+
+        // scroll RIGHT: text comes back
+        for(i = 0; i < 16; i++){
+            lcd_cmd(SHIFT_RIGHT);
+            __delay_ms(300);
+        }
+
+        __delay_ms(500);
+    }
+}
