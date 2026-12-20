@@ -1,0 +1,32 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+#define BTN RC0          // button, pressed = 0
+
+void main(void) {
+    unsigned char count = 0;   // how many times pressed
+
+    TRISC0 = 1;                // button = input
+    TRISB  = 0x00;             // PORTB = output (LEDs)
+    PORTB  = 0x00;             // all LEDs off
+
+    while (1) {
+        if (BTN == 0) {        // button pressed?
+            __delay_ms(50);    // wait (debounce)
+            count = count + 1; // add 1 press
+
+            if (count == 1) PORTB = 0b00000001;   // RB0
+            if (count == 2) PORTB = 0b00000011;   // RB0, RB1
+            if (count == 3) PORTB = 0b00000111;   // RB0, RB1, RB2
+            if (count == 4) PORTB = 0b00001111;   // RB0, RB1, RB2, RB3
+            if (count == 5) {                     // 5th press = reset
+                PORTB = 0b00000000;               // all off
+                count = 0;
+            }
+
+            while (BTN == 0);  // wait until button released
+            __delay_ms(50);
+        }
+    }
+}
