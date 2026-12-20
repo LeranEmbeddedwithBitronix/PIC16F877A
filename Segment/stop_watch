@@ -1,0 +1,82 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+/*
+ * RC0 = START / STOP button (press = 0)
+ * RC1 = RESET button        (press = 0)
+ * Shows seconds 0000 - 9999
+ * Segments: a=RD1 b=RD0 c=RD5 d=RD6 e=RD7 f=RD2 g=RD3 dp=RD4 (off)
+ * Digit select (HIGH = ON): RA3 = leftmost ... RA0 = rightmost
+ * Common cathode. DIP3 must be OFF.
+ */
+
+// One loop = about 8 ms. About 120 loops = 1 second.
+// If your stopwatch runs fast, increase this number; if slow, decrease it.
+#define TICKS_PER_SECOND 120
+
+const unsigned char digit[10] = {
+                       0xE7, 0x21, 0xCB, 0x6B, 0x2D, 0x6E, 0xEE, 0x23, 0xEF, 0x6F
+};
+const unsigned char sel[4] = { 0x08, 0x04, 0x02, 0x01 };
+
+void show(unsigned int num, unsigned int cycles) {
+    unsigned char d[4];
+    unsigned char p;
+    unsigned int  c;
+
+    d[0] = num / 1000;
+    d[1] = (num / 100) % 10;
+    d[2] = (num / 10) % 10;
+    d[3] = num % 10;
+
+    for (c = 0; c < cycles; c++) {
+        for (p = 0; p < 4; p++) {
+            PORTA = 0x00;
+            PORTD = digit[d[p]];
+            PORTA = sel[p];
+            __delay_ms(2);
+        }
+    }
+    PORTA = 0x00;
+}
+
+void main(void) {
+    unsigned int  seconds = 0;
+    unsigned int  ticks   = 0;
+    unsigned char running = 0;     // 0 = stopped, 1 = running
+    unsigned char b0_old  = 1;     // previous state of RC0
+    unsigned char b1_old  = 1;     // previous state of RC1
+
+    TRISA = 0x00;
+    TRISD = 0x00;
+    TRISC = 0xFF;
+
+    while (1) {
+        show(seconds, 1);          // refresh display (about 8 ms)
+
+        // START / STOP
+        if (RC0 == 0 && b0_old == 1) {
+            running = !running;
+        }
+        b0_old = RC0;
+
+        // RESET
+        if (RC1 == 0 && b1_old == 1) {
+            seconds = 0;
+            ticks   = 0;
+            running = 0;
+        }
+        b1_old = RC1;
+
+        // Count time only when running
+        if (running) {
+            ticks++;
+            if (ticks >= TICKS_PER_SECOND) {
+                ticks = 0;
+                seconds++;
+                if (seconds > 9999) seconds = 0;
+            }
+        }
+    }
+}
