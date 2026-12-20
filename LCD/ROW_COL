@@ -1,0 +1,86 @@
+#pragma config FOSC = HS
+#pragma config WDTE = OFF
+#pragma config PWRTE = ON
+#pragma config BOREN = ON
+#pragma config LVP = OFF
+#pragma config CPD = OFF
+#pragma config WRT = OFF
+#pragma config CP = OFF
+
+#include <xc.h>
+#define _XTAL_FREQ 20000000UL
+
+/* LCD pins (8-bit mode) */
+#define RS   RC1
+#define RW   RC0
+#define EN   RC2
+#define LCD_DATA  PORTD
+
+void lcd_pulse(void){
+    EN = 1;
+    __delay_us(5);
+    EN = 0;
+    __delay_us(100);
+}
+
+void lcd_cmd(unsigned char c){
+    RS = 0;  RW = 0;
+    LCD_DATA = c;
+    lcd_pulse();
+    __delay_ms(2);
+}
+
+void lcd_data(unsigned char d){
+    RS = 1;  RW = 0;
+    LCD_DATA = d;
+    lcd_pulse();
+    __delay_us(50);
+}
+
+void lcd_init(void){
+    TRISC &= 0b11111000;
+    TRISD = 0x00;
+    RS = 0;  RW = 0;  EN = 0;
+
+    __delay_ms(20);
+    lcd_cmd(0x38);  __delay_ms(5);
+    lcd_cmd(0x38);  __delay_us(150);
+    lcd_cmd(0x38);
+    lcd_cmd(0x38);
+    lcd_cmd(0x0C);
+    lcd_cmd(0x01);
+    lcd_cmd(0x06);
+}
+
+// row: 0 = first line, 1 = second line
+// col: 0 to 15
+void lcd_goto(unsigned char row, unsigned char col){
+    if(row == 0) lcd_cmd(0x80 + col);
+    else         lcd_cmd(0xC0 + col);
+}
+
+void lcd_string(const char *s){
+    while(*s){ lcd_data(*s); s++; }
+}
+
+void main(void)
+{
+    TRISA = 0x00;
+    PORTA = 0x00;
+
+    lcd_init();
+
+    lcd_goto(0, 0);              // row 1, column 1
+    lcd_string("Row 1");
+
+    lcd_goto(0, 10);             // row 1, column 11
+    lcd_string("Col 10");
+
+    lcd_goto(1, 0);              // row 2, column 1
+    lcd_string("Row 2");
+
+    lcd_goto(1, 8);              // row 2, column 9
+    lcd_string("Col 8");
+
+    while(1);
+}
