@@ -1,0 +1,18 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+void main(void) {
+    TRISC = 0xFF;              // PORTC all input (buttons RC0-RC3)
+    TRISB = 0x00;              // PORTB all output (LEDs)
+    PORTB = 0x00;              // all LEDs off
+
+    while (1) {
+        PORTB = 0x00;                       // start with all off
+
+        if (RC0 == 0) PORTB |= 0b00000011;  // RC0 pressed -> RB0, RB1
+        if (RC1 == 0) PORTB |= 0b00001100;  // RC1 pressed -> RB2, RB3
+        if (RC2 == 0) PORTB |= 0b00110000;  // RC2 pressed -> RB4, RB5
+        if (RC3 == 0) PORTB |= 0b11000000;  // RC3 pressed -> RB6, RB7
+    }
+}
