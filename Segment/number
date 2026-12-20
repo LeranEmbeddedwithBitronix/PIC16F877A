@@ -1,0 +1,38 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+/*
+ * From the schematic:
+ *   a  = RD1   (bit 1, 0x02)
+ *   b  = RD0   (bit 0, 0x01)
+ *   c  = RD5   (bit 5, 0x20)
+ *   d  = RD6   (bit 6, 0x40)
+ *   e  = RD7   (bit 7, 0x80)
+ *   f  = RD2   (bit 2, 0x04)
+ *   g  = RD3   (bit 3, 0x08)
+ *   dp = RD4   (bit 4, 0x10)  -> kept OFF
+ *
+ * Digit select (HIGH = ON):
+ *   RA3 = leftmost display ... RA0 = rightmost display
+ * Common cathode. DIP3 must be OFF.
+ */
+
+void main(void) {
+    TRISA = 0x00;              // PORTA output (digit select)
+    TRISD = 0x00;              // PORTD output (segments)
+    PORTA = 0x01;              // RA0 = rightmost display ON
+
+    while (1) {
+        PORTD = 0xE7;  __delay_ms(1000);   // 0
+        PORTD = 0x21;  __delay_ms(1000);   // 1
+        PORTD = 0xCB;  __delay_ms(1000);   // 2
+        PORTD = 0x6B;  __delay_ms(1000);   // 3
+        PORTD = 0x2D;  __delay_ms(1000);   // 4
+        PORTD = 0x6E;  __delay_ms(1000);   // 5
+        PORTD = 0xEE;  __delay_ms(1000);   // 6
+        PORTD = 0x23;  __delay_ms(1000);   // 7
+        PORTD = 0xEF;  __delay_ms(1000);   // 8
+        PORTD = 0x6F;  __delay_ms(1000);   // 9
+    }
+}
