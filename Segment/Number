@@ -1,0 +1,48 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+/*
+ * Segments: a=RD1 b=RD0 c=RD5 d=RD6 e=RD7 f=RD2 g=RD3 dp=RD4 (off)
+ * Digit select (HIGH = ON): RA3 = leftmost ... RA0 = rightmost
+ * Common cathode. DIP3 must be OFF.
+ */
+
+//                       0     1     2     3     4     5     6     7     8     9
+const unsigned char digit[10] = {
+                       0xE7, 0x21, 0xCB, 0x6B, 0x2D, 0x6E, 0xEE, 0x23, 0xEF, 0x6F
+};
+
+//                           left  2nd   3rd   right
+const unsigned char sel[4] = { 0x08, 0x04, 0x02, 0x01 };
+
+// Show a 4-digit number, one refresh = 4 digits x 2 ms = about 8 ms
+void show(unsigned int num, unsigned int cycles) {
+    unsigned char d[4];
+    unsigned char p;
+    unsigned int  c;
+
+    d[0] = num / 1000;
+    d[1] = (num / 100) % 10;
+    d[2] = (num / 10) % 10;
+    d[3] = num % 10;
+
+    for (c = 0; c < cycles; c++) {
+        for (p = 0; p < 4; p++) {
+            PORTA = 0x00;           // all digits off
+            PORTD = digit[d[p]];    // segments
+            PORTA = sel[p];         // this digit on
+            __delay_ms(2);
+        }
+    }
+    PORTA = 0x00;
+}
+
+void main(void) {
+    TRISA = 0x00;               // digit select = output
+    TRISD = 0x00;               // segments = output
+
+    while (1) {
+        show(1234, 1);          // keep showing 1234
+    }
+}
