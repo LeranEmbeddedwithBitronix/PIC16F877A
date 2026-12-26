@@ -1,0 +1,189 @@
+#include <xc.h>
+
+#define _XTAL_FREQ 20000000
+
+// Configuration bits
+#pragma config FOSC = HS
+#pragma config WDTE = OFF
+#pragma config PWRTE = OFF
+#pragma config BOREN = ON
+#pragma config LVP = OFF
+
+// LCD control pins
+#define RS RC1
+#define RW RC0
+#define E  RC2
+
+// Function declarations
+void LCD_Enable(void);
+void LCD_Command(unsigned char cmd);
+void LCD_WriteData(unsigned char data);
+void LCD_Init(void);
+void LCD_String(const char *str);
+void LCD_SetCursor(unsigned char row, unsigned char col);
+
+// Enable pulse
+void LCD_Enable()
+{
+    E = 1;
+    __delay_us(2);
+    E = 0;
+    __delay_us(50);
+}
+
+// Send command
+void LCD_Command(unsigned char cmd)
+{
+    RS = 0;
+    RW = 0;
+
+    PORTD = cmd;
+
+    LCD_Enable();
+
+    __delay_ms(2);
+}
+
+// Send character data
+void LCD_WriteData(unsigned char data)
+{
+    RS = 1;
+    RW = 0;
+
+    PORTD = data;
+
+    LCD_Enable();
+}
+
+// LCD initialization
+void LCD_Init()
+{
+    __delay_ms(20);
+
+    LCD_Command(0x38);  // 8-bit, 2 lines, 5x8
+    LCD_Command(0x0C);  // Display ON, cursor OFF
+    LCD_Command(0x01);  // Clear display
+    LCD_Command(0x06);  // Increment cursor
+}
+
+// Display string
+void LCD_String(const char *str)
+{
+    while(*str != '\0')
+    {
+        LCD_WriteData(*str);
+        str++;
+    }
+}
+
+// Set cursor position
+void LCD_SetCursor(unsigned char row, unsigned char col)
+{
+    if(row == 1)
+    {
+        LCD_Command(0x80 + col);
+    }
+    else if(row == 2)
+    {
+        LCD_Command(0xC0 + col);
+    }
+}
+
+void main()
+{
+    TRISD = 0x00;  // PORTD as output
+    TRISC = 0x00;  // PORTC as output
+
+    PORTD = 0x00;
+    PORTC = 0x00;
+
+    LCD_Init();
+
+    LCD_SetCursor(1, 0);
+    LCD_String("HELLO STUDENTS");
+
+    LCD_SetCursor(2, 0);
+    LCD_String("PIC16F877A");
+
+    while(1)
+    {
+    }
+}
+
+
+Experiment 1: Display text at different positions
+void main()
+{
+    TRISD = 0x00;
+    TRISC = 0x00;
+
+    LCD_Init();
+
+    LCD_SetCursor(1, 5);
+    LCD_String("HELLO");
+
+    LCD_SetCursor(2, 3);
+    LCD_String("WORLD");
+
+    while(1);
+}
+Output:
+HELLO starts at the sixth position of row 1.
+WORLD starts at the fourth position of row 2.
+Experiment 2: Cursor movement left and right
+void main()
+{
+    TRISD = 0x00;
+    TRISC = 0x00;
+
+    LCD_Init();
+
+    LCD_String("HELLO");
+
+    while(1)
+    {
+        LCD_Command(0x10);  // Cursor left
+        __delay_ms(500);
+
+        LCD_Command(0x14);  // Cursor right
+        __delay_ms(500);
+    }
+}
+Here, only the cursor moves. The displayed characters remain unchanged.
+For this experiment, change 0x0C in initialization to 0x0E so the cursor is visible.
+Experiment 3: Complete display scrolling left
+void main()
+{
+    TRISD = 0x00;
+    TRISC = 0x00;
+
+    LCD_Init();
+
+    LCD_String("EMBEDDED SYSTEM");
+
+    while(1)
+    {
+        LCD_Command(0x18);
+
+        __delay_ms(500);
+    }
+}
+The complete display shifts left every 500 milliseconds.
+Experiment 4: Complete display scrolling right
+void main()
+{
+    TRISD = 0x00;
+    TRISC = 0x00;
+
+    LCD_Init();
+
+    LCD_String("EMBEDDED SYSTEM");
+
+    while(1)
+    {
+        LCD_Command(0x1C);
+
+        __delay_ms(500);
+    }
+}
+
