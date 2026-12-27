@@ -231,3 +231,164 @@ void main()
     }
 }
 }
+
+
+//////////////////////////////
+
+void main()
+{
+    char key;
+    char op = 0;
+
+    unsigned char num1 = 0;
+    unsigned char num2 = 0;
+    unsigned char state = 0;
+
+    signed int result = 0;
+
+    // LCD configuration
+    TRISD = 0x00;
+    TRISB = 0x00;
+
+    PORTD = 0x00;
+    PORTB = 0x00;
+
+    // Keypad configuration
+    TRISC = 0xF0;
+    PORTC = 0xFF;
+
+    // LCD initialization
+    LCD_Init();
+
+    LCD_Command(0x80);
+    LCD_String("CALCULATOR:");
+
+    LCD_Command(0xC0);
+    LCD_String("ENTER NO: ");
+
+    while(1)
+    {
+        key = Keypad_GetKey();
+
+        // FIRST AND SECOND NUMBER
+        if(key >= '0' && key <= '9')
+        {
+            if(state == 0)
+            {
+                num1 = key - '0';
+
+                LCD_Data(key);
+
+                state = 1;
+            }
+            else if(state == 2)
+            {
+                num2 = key - '0';
+
+                LCD_Data(key);
+
+                state = 3;
+            }
+        }
+
+        // SELECT OPERATOR
+        else if((key == 'A' || key == 'B' ||
+                 key == 'C' || key == 'D') && state == 1)
+        {
+            op = key;
+
+            if(op == 'A')
+                LCD_Data('+');
+
+            else if(op == 'B')
+                LCD_Data('-');
+
+            else if(op == 'C')
+                LCD_Data('*');
+
+            else if(op == 'D')
+                LCD_Data('/');
+
+            state = 2;
+        }
+
+        // CALCULATE RESULT
+        else if(key == 'E' && state == 3)
+        {
+            if(op == 'A')
+            {
+                result = num1 + num2;
+            }
+            else if(op == 'B')
+            {
+                result = (signed int)num1 - num2;
+            }
+            else if(op == 'C')
+            {
+                result = num1 * num2;
+            }
+            else if(op == 'D')
+            {
+                if(num2 != 0)
+                {
+                    result = num1 / num2;
+                }
+                else
+                {
+                    LCD_Command(0x01);
+                    LCD_String("DIVIDE BY ZERO");
+                    state = 4;
+                    goto key_release;
+                }
+            }
+
+            LCD_Data('=');
+
+            // Display negative result
+            if(result < 0)
+            {
+                LCD_Data('-');
+                result = -result;
+            }
+
+            // Display result
+            if(result >= 10)
+            {
+                LCD_Data((result / 10) + '0');
+            }
+
+            LCD_Data((result % 10) + '0');
+
+            state = 4;
+        }
+
+        // CLEAR CALCULATOR
+        else if(key == 'x')
+        {
+            num1 = 0;
+            num2 = 0;
+            result = 0;
+            op = 0;
+            state = 0;
+
+            LCD_Command(0x01);
+
+            LCD_Command(0x80);
+            LCD_String("CALCULATOR:");
+
+            LCD_Command(0xC0);
+            LCD_String("ENTER NO: ");
+        }
+
+key_release:
+
+        // Wait for key release
+        if(key != 0)
+        {
+            while(RC4 == 0 || RC5 == 0 ||
+                  RC6 == 0 || RC7 == 0);
+
+            __delay_ms(20);
+        }
+    }
+}
