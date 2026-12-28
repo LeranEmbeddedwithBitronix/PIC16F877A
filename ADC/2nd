@@ -1,0 +1,57 @@
+/*
+ * File:   main.c
+ * Author: ruqai
+ *
+ * Created on October 8, 2026, 5:54 PM
+ */
+
+#pragma config FOSC = HS
+#pragma config WDTE = OFF
+#pragma config PWRTE = ON
+#pragma config BOREN = ON
+#pragma config LVP = OFF
+#pragma config CPD = OFF
+#pragma config WRT = OFF
+#pragma config CP = OFF
+
+#include <xc.h>
+#define _XTAL_FREQ 20000000UL
+
+const unsigned char seg[10] = {0xE7,0x21,0xCB,0x6B,0x2D,0x6E,0xEE,0x23,0xEF,0x6F};
+
+void main(void)
+{
+    unsigned int  adc, v;
+    unsigned char d[4], k;
+
+    TRISD = 0x00;
+    TRISA = 0x20;                    // RA5 input (pot); RA0..RA3 outputs for digit select
+    ADCON1 = 0x80;                   // right-justified
+    ADCON0 = 0xA1;                   // Fosc/32, channel AN4, ADC on
+
+    while (1)
+    {
+        __delay_us(20);
+        ADCON0bits.GO_nDONE = 1;
+        while (ADCON0bits.GO_nDONE);
+        adc = ((unsigned int)ADRESH << 8) | ADRESL;
+//v = (unsigned int)(((unsigned long)adc * 9999UL) / 1023UL);   // uses all four digits
+        v = adc;
+        d[0] = v % 10;  v /= 10;     // ones
+        d[1] = v % 10;  v /= 10;     // tens
+        d[2] = v % 10;  v /= 10;     // hundreds
+        d[3] = v % 10;               // thousands
+
+        for (unsigned char rep = 0; rep < 20; rep++)
+        {
+            for (k = 0; k < 4; k++)
+            {
+                PORTA = 0x00;                // blank first, so there is no ghosting
+                PORTD = seg[d[k]];
+                PORTA = (unsigned char)(1u << (3 - k));
+             //   PORTA = (unsigned char)(1u << k);
+                __delay_ms(1);
+            }
+        }
+    }
+}
