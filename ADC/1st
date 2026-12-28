@@ -1,0 +1,103 @@
+#include <xc.h>
+
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, BOREN = ON, LVP = OFF
+
+#define _XTAL_FREQ 20000000
+
+#define RS RC0          // change if your board is different
+#define RW RC2          // example only, change to your RW pin
+#define EN RC1          // change if your board is different
+#define LCD PORTD
+
+volatile int adc_value = 0;
+volatile char adc_ready = 0;
+
+void __interrupt() isr(void)
+{
+    if (PIR1bits.ADIF == 1)             // ADC finished
+    {
+        adc_value = ADRESH * 256 + ADRESL;
+        adc_ready = 1;
+        PIR1bits.ADIF = 0;              // clear flag
+    }
+}
+
+void lcd_send(char value, char type)    // type: 0 = command, 1 = letter
+{
+    RS = type;
+    RW = 0;             // 0 = write
+    LCD = value;
+    EN = 1;
+    __delay_ms(2);
+    EN = 0;
+    __delay_ms(2);
+}
+
+void lcd_init(void)
+{
+    __delay_ms(20);
+    lcd_send(0x38, 0);      // 8-bit, 2 lines
+    lcd_send(0x0C, 0);      // display on
+    lcd_send(0x06, 0);      // move cursor right
+    lcd_send(0x01, 0);      // clear
+}
+
+void lcd_text(const char *text)
+{
+    while (*text != '\0')
+    {
+        lcd_send(*text, 1);
+        text++;
+    }
+}
+
+void lcd_number(int n)      // shows 0000 to 9999
+{
+    lcd_send('0' + n / 1000, 1);
+    lcd_send('0' + (n / 100) % 10, 1);
+    lcd_send('0' + (n / 10) % 10, 1);
+    lcd_send('0' + n % 10, 1);
+}
+
+void main(void)
+{
+    TRISA = 0xFF;           // PORTA input
+    TRISC0 = 0;             // RS output
+    TRISC1 = 0;             // EN output
+    TRISC2 = 0;             // RW output
+    TRISD = 0x00;           // LCD data output
+
+    RW = 0;                 // LCD write mode
+
+    ADCON1 = 0x8E;          // only AN0 is analog
+    ADCON0 = 0x81;          // ADC on, channel 0
+
+    lcd_init();
+    lcd_text("ADC VALUE:");
+
+    PIR1bits.ADIF = 0;
+    PIE1bits.ADIE = 1;      // ADC interrupt on
+    INTCONbits.PEIE = 1;    // peripheral interrupt on
+    INTCONbits.GIE = 1;     // global interrupt on
+
+    ADCON0bits.GO_nDONE = 1;    // start first reading
+
+    while (1)
+    {
+        if (adc_ready == 1)
+        {
+            adc_ready = 0;
+            lcd_send(0xC0, 0);              // go to line 2
+            lcd_number(adc_value);
+            __delay_ms(200);
+            ADCON0bits.GO_nDONE = 1;        // start next reading
+        }
+    }
+}
+
+
+/*
+    TRISA = 0b00100000;     // RA5 input
+    ADCON1 = 0x82;          // AN0 to AN4 analog (includes RA5)
+    ADCON0 = 0xA1;          // ADC on, channel 4 (RA5)*/
+    
