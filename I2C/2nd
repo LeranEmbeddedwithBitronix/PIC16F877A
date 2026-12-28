@@ -1,0 +1,109 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, BOREN = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+const char seg[10] = {0xE7,0x21,0xCB,0x6B,0x2D,0x6E,0xEE,0x23,0xEF,0x6F};
+
+volatile char digit[4] = {0, 0, 0, 0};
+volatile char pos = 0;
+volatile char i2c_done = 0;
+
+void __interrupt() isr(void)
+{
+    if (PIR1bits.SSPIF == 1)
+    {
+        i2c_done = 1;
+        PIR1bits.SSPIF = 0;
+    }
+    if (INTCONbits.TMR0IF == 1)
+    {
+        PORTA = 0x00;
+        PORTD = digit[pos];
+        if (pos == 0) RA3 = 1;
+        if (pos == 1) RA2 = 1;
+        if (pos == 2) RA1 = 1;
+        if (pos == 3) RA0 = 1;
+        pos++;
+        if (pos == 4) pos = 0;
+        INTCONbits.TMR0IF = 0;
+    }
+}
+
+void i2c_wait(void)
+{
+    while (i2c_done == 0);
+    i2c_done = 0;
+}
+
+void i2c_start(void)   { SSPCON2bits.SEN = 1;  i2c_wait(); }
+void i2c_restart(void) { SSPCON2bits.RSEN = 1; i2c_wait(); }
+void i2c_stop(void)    { SSPCON2bits.PEN = 1;  i2c_wait(); }
+void i2c_write(unsigned char value) { SSPBUF = value; i2c_wait(); }
+
+unsigned char i2c_read(char last)       // last: 0 = more bytes, 1 = last byte
+{
+    unsigned char value;
+    SSPCON2bits.RCEN = 1;
+    i2c_wait();
+    value = SSPBUF;
+    SSPCON2bits.ACKDT = last;
+    SSPCON2bits.ACKEN = 1;
+    i2c_wait();
+    return value;
+}
+
+unsigned char sec, min;
+
+void rtc_read(void)
+{
+    i2c_start();
+    i2c_write(0xD0);        // RTC, write
+    i2c_write(0x00);        // start from seconds
+    i2c_restart();
+    i2c_write(0xD1);        // RTC, read
+    sec = i2c_read(0);
+    min = i2c_read(1);
+    i2c_stop();
+}
+
+void main(void)
+{
+    ADCON1 = 0x06;
+    TRISA = 0x00;
+    TRISD = 0x00;
+    TRISC = 0x18;
+
+    SSPSTAT = 0x80;
+    SSPCON = 0x28;
+    SSPADD = 49;
+    OPTION_REG = 0x84;
+
+    PIR1bits.SSPIF = 0;
+    PIE1bits.SSPIE = 1;
+    INTCONbits.TMR0IE = 1;
+    INTCONbits.PEIE = 1;
+    INTCONbits.GIE = 1;
+
+    rtc_read();
+    if (sec >= 128)         // clock is stopped, so start it
+    {
+        i2c_start();
+        i2c_write(0xD0);
+        i2c_write(0x00);
+        i2c_write(0x00);    // seconds = 00
+        i2c_write(0x00);    // minutes = 00
+        i2c_stop();
+    }
+
+    while (1)
+    {
+        rtc_read();
+        digit[0] = seg[sec % 16];
+        digit[1] = seg[sec / 16];
+        digit[2] = seg[min % 16] + 0x10;    // with dot
+        digit[3] = seg[min / 16];
+        __delay_ms(200);
+    }
+}
+
+/*NOTE:witch the power OFF for 30 seconds, then ON. The time should have moved ahead, because the RTC battery kept the clock running.*/
