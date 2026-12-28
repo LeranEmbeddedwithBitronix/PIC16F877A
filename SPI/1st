@@ -1,0 +1,119 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, BOREN = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+#define RW RC0
+#define RS RC1
+#define EN RC2
+
+volatile char spi_done = 0;
+volatile char adc_ready = 0;
+volatile unsigned char received = 0;
+volatile int adc_value = 0;
+
+void __interrupt() isr(void)
+{
+    if (PIR1bits.ADIF == 1)         // ADC finished
+    {
+        adc_value = ADRESH * 256 + ADRESL;
+        adc_ready = 1;
+        PIR1bits.ADIF = 0;
+    }
+    if (PIR1bits.SSPIF == 1)        // SPI finished
+    {
+        received = SSPBUF;
+        spi_done = 1;
+        PIR1bits.SSPIF = 0;
+    }
+}
+
+void lcd_send(char value, char type)    // 0 = command, 1 = letter
+{
+    RS = type;
+    RW = 0;
+    PORTD = value;
+    EN = 1;
+    __delay_us(5);
+    EN = 0;
+    __delay_ms(2);
+}
+
+void lcd_text(const char *text)
+{
+    while (*text != '\0')
+    {
+        lcd_send(*text, 1);
+        text++;
+    }
+}
+
+void lcd_number(int n)
+{
+    lcd_send('0' + n / 1000, 1);
+    lcd_send('0' + (n / 100) % 10, 1);
+    lcd_send('0' + (n / 10) % 10, 1);
+    lcd_send('0' + n % 10, 1);
+}
+
+unsigned char spi_transfer(unsigned char value)
+{
+    SSPBUF = value;             // send
+    while (spi_done == 0);
+    spi_done = 0;
+    return received;
+}
+
+void main(void)
+{
+    int sent, got;
+    unsigned char high, low;
+
+    TRISA = 0x20;           // RA5 input (knob)
+    PORTA = 0x00;           // 7-segment off
+    TRISD = 0x00;
+    TRISC = 0x10;           // RC4 input, others output
+    PORTC = 0x00;
+
+    ADCON1 = 0x82;
+    ADCON0 = 0xA1;          // channel AN4 (RA5)
+
+    __delay_ms(20);
+    lcd_send(0x38, 0);
+    __delay_ms(5);
+    lcd_send(0x38, 0);
+    lcd_send(0x38, 0);
+    lcd_send(0x0C, 0);
+    lcd_send(0x01, 0);
+    lcd_send(0x06, 0);
+
+    SSPSTAT = 0x40;
+    SSPCON = 0x22;          // SPI master
+
+    PIR1bits.ADIF = 0;
+    PIR1bits.SSPIF = 0;
+    PIE1bits.ADIE = 1;
+    PIE1bits.SSPIE = 1;
+    INTCONbits.PEIE = 1;
+    INTCONbits.GIE = 1;
+
+    while (1)
+    {
+        __delay_us(20);
+        ADCON0bits.GO_nDONE = 1;
+        while (adc_ready == 0);
+        adc_ready = 0;
+        sent = adc_value;
+
+        high = spi_transfer(sent / 256);    // first byte
+        low = spi_transfer(sent % 256);     // second byte
+        got = high * 256 + low;
+
+        lcd_send(0x80, 0);
+        lcd_text("SENT    : ");
+        lcd_number(sent);
+        lcd_send(0xC0, 0);
+        lcd_text("RECEIVED: ");
+        lcd_number(got);
+        __delay_ms(300);
+    }
+}
