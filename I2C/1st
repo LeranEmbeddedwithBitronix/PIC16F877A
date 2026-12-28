@@ -1,0 +1,98 @@
+#include <xc.h>
+#pragma config FOSC = HS, WDTE = OFF, PWRTE = ON, BOREN = ON, LVP = OFF
+#define _XTAL_FREQ 20000000
+
+const char seg[10] = {0xE7,0x21,0xCB,0x6B,0x2D,0x6E,0xEE,0x23,0xEF,0x6F};
+
+volatile char digit[4] = {0, 0, 0, 0};
+volatile char pos = 0;
+volatile char i2c_done = 0;
+
+void __interrupt() isr(void)
+{
+    if (PIR1bits.SSPIF == 1)            // I2C step finished
+    {
+        i2c_done = 1;
+        PIR1bits.SSPIF = 0;
+    }
+    if (INTCONbits.TMR0IF == 1)         // show next digit
+    {
+        PORTA = 0x00;
+        PORTD = digit[pos];
+        if (pos == 0) RA3 = 1;
+        if (pos == 1) RA2 = 1;
+        if (pos == 2) RA1 = 1;
+        if (pos == 3) RA0 = 1;
+        pos++;
+        if (pos == 4) pos = 0;
+        INTCONbits.TMR0IF = 0;
+    }
+}
+
+void i2c_wait(void)
+{
+    while (i2c_done == 0);
+    i2c_done = 0;
+}
+
+void i2c_start(void)   { SSPCON2bits.SEN = 1;  i2c_wait(); }
+void i2c_restart(void) { SSPCON2bits.RSEN = 1; i2c_wait(); }
+void i2c_stop(void)    { SSPCON2bits.PEN = 1;  i2c_wait(); }
+void i2c_write(unsigned char value) { SSPBUF = value; i2c_wait(); }
+
+unsigned char i2c_read(void)
+{
+    unsigned char value;
+    SSPCON2bits.RCEN = 1;
+    i2c_wait();
+    value = SSPBUF;
+    SSPCON2bits.ACKDT = 1;              // NACK = no more bytes
+    SSPCON2bits.ACKEN = 1;
+    i2c_wait();
+    return value;
+}
+
+void main(void)
+{
+    unsigned char data;
+
+    ADCON1 = 0x06;          // PORTA digital
+    TRISA = 0x00;
+    TRISD = 0x00;
+    TRISC = 0x18;           // RC3 = SCL, RC4 = SDA
+
+    SSPSTAT = 0x80;
+    SSPCON = 0x28;          // I2C master
+    SSPADD = 49;            // 100 kHz
+    OPTION_REG = 0x84;      // Timer0 for display
+
+    PIR1bits.SSPIF = 0;
+    PIE1bits.SSPIE = 1;
+    INTCONbits.TMR0IE = 1;
+    INTCONbits.PEIE = 1;
+    INTCONbits.GIE = 1;
+
+    // write 200 at memory address 0
+    i2c_start();
+    i2c_write(0xA0);        // EEPROM, write
+    i2c_write(0x00);        // memory address
+    i2c_write(200);         // data
+    i2c_stop();
+    __delay_ms(10);         // EEPROM saving time
+
+    // read it back
+    i2c_start();
+    i2c_write(0xA0);
+    i2c_write(0x00);
+    i2c_restart();
+    i2c_write(0xA1);        // EEPROM, read
+    data = i2c_read();
+    i2c_stop();
+
+    digit[0] = seg[data % 10];
+    digit[1] = seg[(data / 10) % 10];
+    digit[2] = seg[data / 100];
+    digit[3] = seg[0];
+
+    while (1);
+}
